@@ -22,6 +22,12 @@
     }
   };
   var AREA_ALIAS = { 'raleigh-cary-durham': 'triangle' };
+  // Both the HondaTrue Certified and the Kia CPO pages put the mileage limit at 80,000.
+  var CPO_MAX_MILES = 80000;
+  // Certification problems confirmed by opening the listing page (verifier check, 2026-12-07).
+  var CERT_NOTES = {
+    'https://www.cars.com/vehicledetail/c12e00b5-a54d-4620-82f4-8aeecba237c9/': 'Not Honda certified. The listing page says "Certified by a Third-Party" (Ford Blue Advantage, backed by the dealership), and at 102,995 mi it is over the HondaTrue 80,000-mile limit. Checked on the page on 2026-12-07.'
+  };
 
   function yearNote(model, year) {
     if (model === 'CR-V') {
@@ -60,7 +66,6 @@
   function enrich(raw, meta) {
     var labels = {};
     (meta.search_areas || []).forEach(function (a) { labels[a.key] = a.label; });
-    var seen = {};
     var out = raw.map(function (r, i) {
       var l = Object.assign({}, r);
       l.id = 'L' + String(i + 1).padStart(2, '0');
@@ -69,8 +74,30 @@
       l.area_labels = l.area_keys.map(function (k) { return labels[k] || k; });
       l.years_note = yearNote(r.model, r.year);
       l.best_year = isBestYear(r.model, r.year);
-      if (seen[r.listing_url]) l.dup_of = seen[r.listing_url]; else seen[r.listing_url] = l.id;
+      if (r.mileage != null && r.mileage > CPO_MAX_MILES) l.cert_warning = 'Over ' + fmtNum(CPO_MAX_MILES) + ' mi: above the ' + r.make + ' CPO mileage limit, so this is probably not a factory-certified car. Check with the dealer.';
+      if (CERT_NOTES[r.listing_url]) l.cert_warning = CERT_NOTES[r.listing_url];
       return l;
+    });
+    // Duplicates: same listing URL, or the same car on two sites (same model, year, price and mileage).
+    // The record with the most filled-in fields is kept as the main one; the others point to it.
+    var richness = function (l) { return Object.keys(l).filter(function (k) { return l[k] != null && l[k] !== '' && !/^unknown|^not shown/i.test(String(l[k])); }).length; };
+    var groupsByKey = {};
+    out.forEach(function (l) {
+      var k = l.price != null && l.mileage != null ? 'car|' + l.model + '|' + l.year + '|' + l.price + '|' + l.mileage : 'url|' + l.listing_url;
+      var g = groupsByKey['url|' + l.listing_url] || groupsByKey[k];
+      if (!g) g = [];
+      g.push(l);
+      groupsByKey[k] = g; groupsByKey['url|' + l.listing_url] = g;
+    });
+    Array.from(new Set(Object.keys(groupsByKey).map(function (k) { return groupsByKey[k]; }))).forEach(function (g) {
+      if (g.length < 2) return;
+      var keep = g.reduce(function (a, b) { return (b.vin ? 100 : 0) + richness(b) > (a.vin ? 100 : 0) + richness(a) ? b : a; });
+      g.forEach(function (l) {
+        if (l === keep) return;
+        l.dup_of = keep.id;
+        // Fill fields the main record is missing or marked unknown (e.g. distance, dealer) from its duplicate; never overwrite a real value.
+        Object.keys(l).forEach(function (k) { var missing = function (v) { return v == null || /^unknown|^not shown/i.test(String(v)); }; if (missing(keep[k]) && !missing(l[k]) && k !== 'id' && k !== 'dup_of') keep[k] = l[k]; });
+      });
     });
     // value flag vs median price of same model+year (unique listings only, groups of 3+)
     var groups = {};
@@ -218,6 +245,7 @@
     if (l.value_flag === 'Below median') b.push('<span class="b good">' + Math.abs(Math.round(l.value_pct)) + '% below median</span>');
     if (l.value_flag === 'Above median') b.push('<span class="b warn">' + Math.round(l.value_pct) + '% above median</span>');
     if (l.price_rating) b.push('<span class="b">' + esc(l.price_rating) + '</span>');
+    if (l.cert_warning) b.push('<span class="b bad" title="' + esc(l.cert_warning) + '">Check certification</span>');
     if (l.dup_of) b.push('<span class="b warn">Duplicate of ' + l.dup_of + '</span>');
     return '<div class="badges">' + b.join('') + '</div>';
   }
