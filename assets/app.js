@@ -60,6 +60,11 @@
     return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
   }
   function dash(v) { return v == null || v === '' ? '—' : esc(v); }
+  function photosOf(l) {
+    var arr = Array.isArray(l.photos) ? l.photos.filter(function (u) { return safeUrl(u); }) : [];
+    if (!arr.length && safeUrl(l.photo_url)) arr = [l.photo_url];
+    return arr;
+  }
   function safeUrl(u) { return typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null; }
 
   // Derived fields: id, area_labels, years_note, dup_of, value_flag (never mutates scraped values)
@@ -96,7 +101,9 @@
         if (l === keep) return;
         l.dup_of = keep.id;
         // Fill fields the main record is missing or marked unknown (e.g. distance, dealer) from its duplicate; never overwrite a real value.
-        Object.keys(l).forEach(function (k) { var missing = function (v) { return v == null || /^unknown|^not shown/i.test(String(v)); }; if (missing(keep[k]) && !missing(l[k]) && k !== 'id' && k !== 'dup_of') keep[k] = l[k]; });
+        Object.keys(l).forEach(function (k) { var missing = function (v) { return v == null || (Array.isArray(v) && !v.length) || /^unknown|^not shown/i.test(String(v)); }; if (missing(keep[k]) && !missing(l[k]) && k !== 'id' && k !== 'dup_of') keep[k] = l[k]; });
+        // photos / photo_url come from whichever duplicate has them, and stay in step with each other.
+        if (!keep.photo_url && keep.photos && keep.photos.length) keep.photo_url = keep.photos[0];
       });
     });
     // value flag vs median price of same model+year (unique listings only, groups of 3+)
@@ -120,6 +127,7 @@
     var q = (f.q || '').trim().toLowerCase();
     return list.filter(function (l) {
       if (f.hideDup && l.dup_of) return false;
+      if (f.hideSold && l.listing_status) return false;
       if (f.model && l.model !== f.model) return false;
       if (f.years && f.years.length && f.years.indexOf(l.year) < 0) return false;
       if (f.area && l.area_keys.indexOf(f.area) < 0) return false;
@@ -169,7 +177,7 @@
     };
   }
 
-  root.CPO = { median: median, enrich: enrich, applyFilters: applyFilters, sortList: sortList, modelStats: modelStats, yearNote: yearNote, isBestYear: isBestYear };
+  root.CPO = { photosOf: photosOf, median: median, enrich: enrich, applyFilters: applyFilters, sortList: sortList, modelStats: modelStats, yearNote: yearNote, isBestYear: isBestYear };
   if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = root.CPO; return; }
 
   // ---------- Browser UI ----------
@@ -188,7 +196,7 @@
       drive: $('fDrive').value, trim: $('fTrim').value, dealer: $('fDealer').value,
       pmin: num('fPmin'), pmax: num('fPmax'), miles: num('fMiles'),
       years: Array.prototype.filter.call(document.querySelectorAll('#fYears input:checked'), function () { return true; }).map(function (i) { return Number(i.value); }),
-      favOnly: $('fFav').checked, hideDup: $('fDup').checked, favs: S.favs
+      favOnly: $('fFav').checked, hideDup: $('fDup').checked, hideSold: $('fSold').checked, favs: S.favs
     };
   }
   function fillSelect(id, label, values) {
@@ -246,12 +254,14 @@
     if (l.value_flag === 'Above median') b.push('<span class="b warn">' + Math.round(l.value_pct) + '% above median</span>');
     if (l.price_rating) b.push('<span class="b">' + esc(l.price_rating) + '</span>');
     if (l.cert_warning) b.push('<span class="b bad" title="' + esc(l.cert_warning) + '">Check certification</span>');
+    if (l.listing_status) b.push('<span class="b bad">Sold / removed</span>');
     if (l.dup_of) b.push('<span class="b warn">Duplicate of ' + l.dup_of + '</span>');
     return '<div class="badges">' + b.join('') + '</div>';
   }
   function cardHtml(l) {
     var title = l.year + ' ' + l.make + ' ' + l.model + (l.trim ? ' ' + l.trim : '');
-    var photo = safeUrl(l.photo_url) ? '<img loading="lazy" alt="" src="' + esc(l.photo_url) + '">' : 'No photo';
+    var ph = photosOf(l)[0];
+    var photo = ph ? '<img loading="lazy" alt="Photo of ' + esc(title) + '" referrerpolicy="no-referrer" src="' + esc(ph) + '">' : 'No photo';
     var fav = !!S.favs[l.id], inCmp = S.cmp.indexOf(l.id) >= 0;
     return '<article class="card" style="--c:' + colorOf(l.model) + '"><div class="ph">' + photo + '</div><div class="bd">' +
       '<h3><button class="linkbtn" data-open="' + l.id + '">' + esc(title) + '</button></h3>' +
@@ -322,7 +332,7 @@
   }
 
   function kvRows(l) {
-    var skip = { id: 1, area_keys: 1, best_year: 1, value_pct: 1, group_median: 1 };
+    var skip = { photos: 1, id: 1, area_keys: 1, best_year: 1, value_pct: 1, group_median: 1 };
     var keys = Object.keys(l).filter(function (k) { return !skip[k]; });
     return keys.map(function (k) {
       var v = l[k], out;
@@ -340,7 +350,7 @@
     var progs = (S.meta.cpo_programs.programs || []).filter(function (p) { return p.make === l.make; });
     var g = GUIDE[l.model];
     var title = l.year + ' ' + l.make + ' ' + l.model + (l.trim ? ' ' + l.trim : '');
-    var html = '<h2 id="dlgTitle">' + esc(title) + '</h2><div class="price" style="font-size:1.4rem;font-weight:700">' + fmtMoney(l.price) + ' &middot; ' + fmtNum(l.mileage) + ' mi</div>' + badges(l) +
+    var html = '<h2 id="dlgTitle">' + esc(title) + '</h2><div class="price" style="font-size:1.4rem;font-weight:700">' + fmtMoney(l.price) + ' &middot; ' + fmtNum(l.mileage) + ' mi</div>' + badges(l) + galleryHtml(l, title) +
       (safeUrl(l.listing_url) ? '<div><a class="view-link" href="' + esc(l.listing_url) + '" target="_blank" rel="noopener">View listing &#8599;</a></div>' : '') +
       '<button class="btn" data-fav="' + l.id + '">' + (S.favs[l.id] ? '★ Saved' : '☆ Save to shortlist') + '</button>' +
       '<h3>Model-year note</h3><div class="note">' + (l.years_note ? esc(l.years_note) : 'No specific note for ' + l.year + '.') + '</div>' +
@@ -349,18 +359,42 @@
       '<h3>All fields</h3><dl class="kv">' + kvRows(l) + '</dl>' +
       '<h3>CPO program terms (' + esc(l.make) + ')</h3>' + progs.map(progHtml).join('');
     $('dlgBody').innerHTML = html;
+    S.gal = { urls: photosOf(l), i: 0 };
     showDlg();
+  }
+  function galleryHtml(l, title) {
+    var urls = photosOf(l);
+    if (!urls.length) return '<div class="gal gal-none">No photo</div>';
+    var multi = urls.length > 1;
+    return '<section class="gal" aria-roledescription="carousel" aria-label="Photos of ' + esc(title) + '" tabindex="0">' +
+      '<div class="gal-main"><img id="galImg" alt="Photo 1 of ' + urls.length + '" referrerpolicy="no-referrer" src="' + esc(urls[0]) + '">' +
+      (multi ? '<button type="button" class="btn gal-nav prev" data-gal="prev" aria-label="Previous photo">&#8249;</button><button type="button" class="btn gal-nav next" data-gal="next" aria-label="Next photo">&#8250;</button>' : '') +
+      '<span class="gal-count" id="galCount" aria-live="polite">1 / ' + urls.length + '</span></div>' +
+      (multi ? '<div class="gal-thumbs">' + urls.map(function (u, i) {
+        return '<button type="button" class="gal-th" data-gal="' + i + '" aria-label="Show photo ' + (i + 1) + ' of ' + urls.length + '"' + (i === 0 ? ' aria-current="true"' : '') + '><img loading="lazy" alt="" referrerpolicy="no-referrer" src="' + esc(u) + '"></button>';
+      }).join('') + '</div>' : '') + '</section>';
+  }
+  function galGo(i) {
+    var g = S.gal; if (!g || !g.urls.length) return;
+    g.i = (i + g.urls.length) % g.urls.length;
+    var img = $('galImg'); if (!img) return;
+    var broken = img.parentNode.querySelector('.gal-fail'); if (broken) broken.remove();
+    img.hidden = false; img.src = g.urls[g.i]; img.alt = 'Photo ' + (g.i + 1) + ' of ' + g.urls.length;
+    $('galCount').textContent = (g.i + 1) + ' / ' + g.urls.length;
+    Array.prototype.forEach.call(document.querySelectorAll('.gal-th'), function (b, k) {
+      if (k === g.i) { b.setAttribute('aria-current', 'true'); if (b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else b.removeAttribute('aria-current');
+    });
   }
   function showDlg() { var d = $('dlg'); if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); } $('dlg').scrollTop = 0; }
   function openCompare() {
     var ls = S.cmp.map(function (id) { return S.all.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
-    var rows = [['Year', function (l) { return l.year; }], ['Model', function (l) { return l.model; }], ['Trim', function (l) { return dash(l.trim); }],
+    var rows = [['Photo', function (l) { var p = photosOf(l)[0]; return p ? '<img class="cmp-ph" alt="Photo of ' + esc(l.year + ' ' + l.model) + '" loading="lazy" referrerpolicy="no-referrer" src="' + esc(p) + '">' : '<span class="muted">No photo</span>'; }], ['Year', function (l) { return l.year; }], ['Model', function (l) { return l.model; }], ['Trim', function (l) { return dash(l.trim); }],
       ['Price', function (l) { return fmtMoney(l.price); }], ['Mileage', function (l) { return fmtNum(l.mileage); }],
       ['vs median', function (l) { return l.value_pct == null ? '—' : Math.round(l.value_pct) + '%'; }],
       ['Drivetrain', function (l) { return dash(l.drivetrain); }], ['Dealer', function (l) { return dash(l.dealer_name); }],
       ['City', function (l) { return dash(l.dealer_city) + ', ' + dash(l.dealer_state); }], ['Distance', function (l) { return l.distance_miles == null ? '—' : l.distance_miles + ' mi'; }],
       ['VIN', function (l) { return dash(l.vin); }], ['CPO program', function (l) { return dash(l.cpo_program || l.certification_label); }],
-      ['Year note', function (l) { return dash(l.years_note); }], ['Source', function (l) { return dash(l.source); }],
+      ['Year note', function (l) { return dash(l.years_note); }], ['Source', function (l) { return dash(l.source); }], ['Status', function (l) { return l.listing_status ? 'Sold / removed' : 'Listed'; }],
       ['Link', function (l) { return safeUrl(l.listing_url) ? '<a href="' + esc(l.listing_url) + '" target="_blank" rel="noopener">View listing</a>' : '—'; }]];
     $('dlgBody').innerHTML = '<h2 id="dlgTitle">Compare</h2><div class="cmp"><table><thead><tr><th></th>' + ls.map(function (l) { return '<th>' + l.id + '<br><button class="linkbtn" data-open="' + l.id + '">' + l.year + ' ' + esc(l.model) + '</button> <button class="btn" data-cmp-rm="' + l.id + '">Remove</button></th>'; }).join('') + '</tr></thead><tbody>' +
       rows.map(function (r) { return '<tr><th scope="row">' + r[0] + '</th>' + ls.map(function (l) { return '<td>' + r[1](l) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
@@ -392,9 +426,10 @@
 
   function bind() {
     document.addEventListener('click', function (e) {
-      var t = e.target.closest('[data-open],[data-fav],[data-sort],[data-cmp-rm]');
+      var t = e.target.closest('[data-open],[data-fav],[data-sort],[data-cmp-rm],[data-gal]');
       if (!t) return;
-      if (t.dataset.open) { openDetail(t.dataset.open); }
+      if (t.dataset.gal != null) { var gv = t.dataset.gal; galGo(gv === 'prev' ? S.gal.i - 1 : gv === 'next' ? S.gal.i + 1 : Number(gv)); }
+      else if (t.dataset.open) { openDetail(t.dataset.open); }
       else if (t.dataset.fav) {
         var id = t.dataset.fav; if (S.favs[id]) delete S.favs[id]; else S.favs[id] = 1; saveFavs();
         var dlgOpen = $('dlg').open && $('dlgBody').querySelector('[data-fav="' + id + '"]'); render(); if (dlgOpen) openDetail(id);
@@ -420,6 +455,20 @@
     document.addEventListener('keydown', function (e) {
       if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('dot')) { e.preventDefault(); openDetail(e.target.dataset.open); }
     });
+    document.addEventListener('keydown', function (e) {
+      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || !e.target.closest || !e.target.closest('.gal')) return;
+      e.preventDefault(); galGo(S.gal.i + (e.key === 'ArrowRight' ? 1 : -1));
+      var th = document.querySelector('.gal-th[aria-current]'); if (th && e.target.classList.contains('gal-th')) th.focus();
+    });
+    // Hotlinked photos can fail (listing removed, hotlink blocked). 'error' does not bubble, so listen in the capture phase.
+    document.addEventListener('error', function (e) {
+      var im = e.target; if (!im || im.tagName !== 'IMG') return;
+      var ph = im.closest('.ph');
+      if (ph) { ph.textContent = 'No photo'; return; }
+      if (im.id === 'galImg') { im.hidden = true; if (!im.parentNode.querySelector('.gal-fail')) { var m = document.createElement('div'); m.className = 'gal-fail'; m.textContent = 'No photo'; im.parentNode.insertBefore(m, im); } return; }
+      var th = im.closest('.gal-th'); if (th) { th.hidden = true; return; }
+      if (im.classList.contains('cmp-ph')) { var sp = document.createElement('span'); sp.className = 'muted'; sp.textContent = 'No photo'; im.replaceWith(sp); }
+    }, true);
     $('filters').addEventListener('input', render);
     $('filters').addEventListener('change', render);
     $('sortBy').addEventListener('change', function () { S.sort = $('sortBy').value; render(); });
@@ -429,7 +478,7 @@
     $('dlgClose').addEventListener('click', function () { $('dlg').close(); });
     $('dlg').addEventListener('click', function (e) { if (e.target === $('dlg')) $('dlg').close(); });
     $('btnReset').addEventListener('click', function () {
-      $('filters').reset(); $('fDup').checked = true; render();
+      $('filters').reset(); $('fDup').checked = true; $('fSold').checked = true; render();
     });
   }
 
