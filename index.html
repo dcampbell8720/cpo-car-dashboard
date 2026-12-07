@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CPO Honda CR-V &amp; Kia Sorento Dashboard</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#results">Skip to results</a>
+<header class="hdr">
+  <h1>Certified Pre-Owned Honda CR-V &amp; Kia Sorento</h1>
+  <div id="hdrMeta" class="hdr-meta"></div>
+  <p class="notice" role="note"><strong>Heads up:</strong> prices and availability change quickly. This is a snapshot. Always confirm price, mileage, and certification status with the dealer before relying on it.</p>
+</header>
+<main>
+  <section aria-label="Summary statistics" id="stats" class="stats"></section>
+
+  <section class="panel" aria-label="Filters">
+    <form id="filters" onsubmit="return false">
+      <div class="grid-f">
+        <label>Search<input type="search" id="fQ" placeholder="VIN, dealer, trim, city..."></label>
+        <label>Model<select id="fModel"></select></label>
+        <label>Search area<select id="fArea"></select></label>
+        <label>Powertrain<select id="fPower"></select></label>
+        <label>Drivetrain<select id="fDrive"></select></label>
+        <label>Trim<select id="fTrim"></select></label>
+        <label>Dealer<select id="fDealer"></select></label>
+        <label>Min price<input type="number" id="fPmin" min="0" step="500" placeholder="any"></label>
+        <label>Max price<input type="number" id="fPmax" min="0" step="500" placeholder="any"></label>
+        <label>Max mileage<input type="number" id="fMiles" min="0" step="1000" placeholder="any"></label>
+      </div>
+      <fieldset class="years"><legend>Model year</legend><div id="fYears"></div></fieldset>
+      <div class="row-f">
+        <label class="chk"><input type="checkbox" id="fFav"> Shortlist only</label>
+        <label class="chk"><input type="checkbox" id="fDup" checked> Hide duplicate listings</label>
+        <button type="button" id="btnReset" class="btn">Reset filters</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="results" class="toolbar" aria-label="Results controls">
+    <div id="count" aria-live="polite"></div>
+    <label>Sort
+      <select id="sortBy">
+        <option value="price-asc">Price: low to high</option>
+        <option value="price-desc">Price: high to low</option>
+        <option value="mileage-asc">Mileage: low to high</option>
+        <option value="year-desc">Year: newest</option>
+        <option value="year-asc">Year: oldest</option>
+        <option value="distance-asc">Distance: nearest</option>
+        <option value="value-asc">Value: best vs. median</option>
+      </select>
+    </label>
+    <div class="seg" role="group" aria-label="View">
+      <button type="button" id="vCards" class="btn on" aria-pressed="true">Cards</button>
+      <button type="button" id="vTable" class="btn" aria-pressed="false">Table</button>
+    </div>
+    <button type="button" id="btnCompare" class="btn pri" disabled>Compare (0)</button>
+  </section>
+
+  <div id="list"></div>
+  <div id="empty" class="empty" hidden>No listings match these filters. Try widening price/mileage, clearing the year selection, or press "Reset filters".</div>
+
+  <section class="panel" aria-labelledby="hChart">
+    <h2 id="hChart">Price vs. mileage</h2>
+    <p class="muted">Each dot is a listing in the current filters. Click a dot to open it.</p>
+    <div id="chart"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="hGuide">
+    <h2 id="hGuide">Model-year guidance</h2>
+    <div id="guide" class="two"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="hCpo">
+    <h2 id="hCpo">CPO programs</h2>
+    <div id="cpo"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="hSrc">
+    <h2 id="hSrc">Data sources &amp; gaps</h2>
+    <p class="muted">What was tried, what was blocked, and what coverage is missing.</p>
+    <div id="sources"></div>
+  </section>
+</main>
+<footer class="foot">Snapshot data. See README.md for details.</footer>
+
+<dialog id="dlg" aria-labelledby="dlgTitle"><div class="dlg-in"><button class="x btn" id="dlgClose" aria-label="Close">Close</button><div id="dlgBody"></div></div></dialog>
+<script src="assets/app.js"></script>
+</body>
+</html>
