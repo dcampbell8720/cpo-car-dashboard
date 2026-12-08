@@ -128,7 +128,7 @@
     return list.filter(function (l) {
       if (f.hideDup && l.dup_of) return false;
       if (f.hideSold && l.listing_status) return false;
-      if (f.under45 && (l.mileage == null || l.mileage > 45000)) return false;
+      if (f.under40 && (l.mileage == null || l.mileage > 40000)) return false;
       if (f.model && l.model !== f.model) return false;
       if (f.years && f.years.length && f.years.indexOf(l.year) < 0) return false;
       if (f.area && l.area_keys.indexOf(f.area) < 0) return false;
@@ -197,7 +197,7 @@
       drive: $('fDrive').value, trim: $('fTrim').value, dealer: $('fDealer').value,
       pmin: num('fPmin'), pmax: num('fPmax'), miles: num('fMiles'),
       years: Array.prototype.filter.call(document.querySelectorAll('#fYears input:checked'), function () { return true; }).map(function (i) { return Number(i.value); }),
-      favOnly: $('fFav').checked, hideDup: $('fDup').checked, hideSold: $('fSold').checked, under45: $('fUnder45').checked, favs: S.favs
+      favOnly: $('fFav').checked, hideDup: $('fDup').checked, hideSold: $('fSold').checked, under40: $('fUnder40').checked, favs: S.favs
     };
   }
   function fillSelect(id, label, values) {
@@ -479,7 +479,7 @@
     $('dlgClose').addEventListener('click', function () { $('dlg').close(); });
     $('dlg').addEventListener('click', function (e) { if (e.target === $('dlg')) $('dlg').close(); });
     $('btnReset').addEventListener('click', function () {
-      $('filters').reset(); $('fDup').checked = true; $('fSold').checked = true; render();
+      $('filters').reset(); $('fDup').checked = true; $('fSold').checked = true; $('fUnder40').checked = true; render();
     });
   }
 
