@@ -19,8 +19,15 @@
         '2.4L 4-cyl through 2020: Theta II engine failures/recall.',
         'Older key-start models: theft risk, confirm anti-theft fix.'
       ]
+    },
+    'Sportage': {
+      title: 'Kia Sportage',
+      items: [
+        'Best years: 2023+ (current generation, roomy as a CR-V); 2024+ avoids first-year issues; 2026 refresh. Avoid 2017-2022: older, much smaller generation with the 2.4L engine family recalled in the Sorento.'
+      ]
     }
   };
+  var MODELS = ['CR-V', 'Sorento', 'Sportage'];
   var AREA_ALIAS = { 'raleigh-cary-durham': 'triangle' };
   // Both the HondaTrue Certified and the Kia CPO pages put the mileage limit at 80,000.
   var CPO_MAX_MILES = 80000;
@@ -40,11 +47,14 @@
       if (year === 2022 || year === 2023) return 'Best years: 2022-2023 (used)';
       if (year === 2021) return '2021: first year of new generation, recalls + turbo DCT problems';
       if (year <= 2020) return '2.4L 4-cyl through 2020: Theta II engine failures/recall; older key-start models: theft risk, confirm anti-theft fix';
+    } else if (model === 'Sportage') {
+      if (year >= 2023) return 'Best years: 2023+ (current generation, roomy as a CR-V)';
+      if (year >= 2017 && year <= 2022) return 'Avoid 2017-2022: older, much smaller generation with the 2.4L engine family recalled in the Sorento';
     }
     return null;
   }
   function isBestYear(model, year) {
-    return (model === 'CR-V' && year >= 2020) || (model === 'Sorento' && year >= 2022);
+    return (model === 'CR-V' && year >= 2020) || (model === 'Sorento' && year >= 2022) || (model === 'Sportage' && year >= 2023);
   }
 
   // ---------- Pure helpers ----------
@@ -188,7 +198,7 @@
 
   function loadFavs() { try { S.favs = JSON.parse(localStorage.getItem(FAVKEY) || '{}') || {}; } catch (e) { S.favs = {}; } }
   function saveFavs() { try { localStorage.setItem(FAVKEY, JSON.stringify(S.favs)); } catch (e) { /* storage unavailable */ } }
-  function colorOf(m) { return m === 'CR-V' ? 'var(--crv)' : 'var(--sor)'; }
+  function colorOf(m) { return m === 'CR-V' ? 'var(--crv)' : m === 'Sportage' ? 'var(--spt)' : 'var(--sor)'; }
 
   function readFilters() {
     var num = function (id) { var v = $(id).value; return v === '' ? null : Number(v); };
@@ -214,7 +224,7 @@
   }
   function setupFilters() {
     var u = S.all;
-    fillSelect('fModel', 'All models', uniq(u, function (l) { return l.model; }));
+    fillSelect('fModel', 'All models', MODELS);
     fillSelect('fArea', 'All areas', S.meta.search_areas.map(function (a) { return [a.key, a.label]; }));
     fillSelect('fPower', 'Any powertrain', uniq(u, function (l) { return l.powertrain || '—'; }));
     fillSelect('fDrive', 'Any drivetrain', uniq(u, function (l) { return l.drivetrain || '—'; }));
@@ -229,12 +239,12 @@
   function renderHeader() {
     var uniqList = S.all.filter(function (l) { return !l.dup_of; });
     var pills = ['Data generated: ' + S.meta.generated, S.all.length + ' records (' + uniqList.length + ' unique listings)'];
-    ['CR-V', 'Sorento'].forEach(function (m) { pills.push(m + ': ' + uniqList.filter(function (l) { return l.model === m; }).length); });
+    MODELS.forEach(function (m) { pills.push(m + ': ' + uniqList.filter(function (l) { return l.model === m; }).length); });
     S.meta.search_areas.forEach(function (a) { pills.push(a.label + ': ' + uniqList.filter(function (l) { return l.area_keys.indexOf(a.key) >= 0; }).length); });
     $('hdrMeta').innerHTML = pills.map(function (p) { return '<span class="pill">' + esc(p) + '</span>'; }).join('');
   }
   function renderStats(list) {
-    $('stats').innerHTML = ['CR-V', 'Sorento'].map(function (m) {
+    $('stats').innerHTML = MODELS.map(function (m) {
       var s = modelStats(list, m);
       var link = function (l, txt) { return l ? '<button class="linkbtn" data-open="' + l.id + '">' + esc(txt) + '</button>' : '—'; };
       return '<div class="stat" style="--c:' + colorOf(m) + '"><h2>' + esc(GUIDE[m].title) + '</h2><dl>' +
@@ -312,7 +322,7 @@
       return '<circle class="dot" tabindex="0" role="button" data-open="' + l.id + '" cx="' + X(l.mileage).toFixed(1) + '" cy="' + Y(l.price).toFixed(1) + '" r="6" fill="' + colorOf(l.model) + '" fill-opacity=".8">' +
         '<title>' + esc(l.year + ' ' + l.model + ' ' + (l.trim || '') + ' - ' + fmtMoney(l.price) + ', ' + fmtNum(l.mileage) + ' mi') + '</title></circle>';
     }).join('');
-    return '<div class="legend"><span><i class="sw" style="background:var(--crv)"></i>CR-V</span><span><i class="sw" style="background:var(--sor)"></i>Sorento</span></div>' +
+    return '<div class="legend"><span><i class="sw" style="background:var(--crv)"></i>CR-V</span><span><i class="sw" style="background:var(--sor)"></i>Sorento</span><span><i class="sw" style="background:var(--spt)"></i>Sportage</span></div>' +
       '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Scatter chart of price versus mileage">' + g +
       '<text x="' + (W / 2) + '" y="' + (H - 4) + '" text-anchor="middle">Mileage</text>' +
       '<text transform="translate(12 ' + (H / 2) + ') rotate(-90)" text-anchor="middle">Price</text>' + dots + '</svg>';
