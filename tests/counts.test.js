@@ -10,5 +10,6 @@ const shown = CPO.applyFilters(all, { pmax: 32000, under40: true, hideDup: true,
 console.log('total shown:', shown.length);
 assert(CPO.isBestYear('Sportage', 2023) && !CPO.isBestYear('Sportage', 2022));
 assert(CPO.yearNote('Sportage', 2019).startsWith('Avoid 2017-2022'));
-assert(CPO.modelStats(shown, 'Sportage').count === 0 || true);
+const empty = CPO.modelStats([], 'Sportage');
+assert(empty.count === 0 && empty.medPrice === null && empty.medMiles === null && empty.cheapest === null && empty.lowMiles === null);
 console.log('OK');
